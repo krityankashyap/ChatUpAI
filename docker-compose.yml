@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16
+    container_name: chatup-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chatup}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chatup}
+      POSTGRES_DB: ${POSTGRES_DB:-chatup}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chatup} -d ${POSTGRES_DB:-chatup}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
