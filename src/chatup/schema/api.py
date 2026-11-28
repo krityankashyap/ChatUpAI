@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from typing import Literal
 
 
 class LoginRequest(BaseModel):
@@ -28,7 +29,16 @@ class ThreadResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(..., description="The message content to be sent in the chat.")
-    
+
+class MessageItem(BaseModel):
+    role: Literal["user", "assistant"] = Field(..., description="The role of the message sender.")
+    content: str | list[dict] = Field(..., description="The content of the message, which can be a string or a list of dictionaries.")
+
+   
+class MessageResponse(BaseModel):
+    thread_id: str = Field(..., description="The unique identifier of the thread.")
+    messages: list[MessageItem]
+
 
 class ChatResponse(BaseModel):
     message_id: str = Field(..., description="The unique identifier of the chat message.")
