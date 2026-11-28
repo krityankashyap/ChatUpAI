@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from chatup.api.routers import auth, chat, health
+from chatup.api.routers import auth, chat, health, memory, threads
 
 
 def create_app() -> FastAPI:
@@ -18,6 +18,8 @@ def create_app() -> FastAPI:
     application.include_router(health.router)
     application.include_router(auth.router)
     application.include_router(chat.router)
+    application.include_router(memory.router)
+    application.include_router(threads.router)
     return application
 
 
