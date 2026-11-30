@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-from fastapi import Header, HTTPException, status
+from fastapi import Header, HTTPException, Request, status
 from fastapi.params import Depends
 from typing_extensions import Annotated
+from psycopg_pool import ConnectionPool
 from sqlalchemy.orm import Session
 
 from chatup.db.session import dispose_engine, get_session
+
+
+def get_pool(request: Request) -> ConnectionPool:
+    """Return the application-wide psycopg connection pool."""
+    return request.app.state.pool
 
 
 def require_user_id(x_user_id: str | None = Header(default=None)) -> str:
@@ -23,3 +29,4 @@ def shutdown_runtime() -> None:
 
 UserIdDependency = Annotated[str , Depends(require_user_id)] # Whenever you want to use the user_id in your endpoint, you can use this dependency. FastAPI will automatically call the require_user_id function and provide the user_id to your endpoint.
 SessionDependency = Annotated[Session, Depends(get_session)] # Yields a SQLAlchemy session per request; closed automatically when the request finishes.
+PoolDependency = Annotated[ConnectionPool, Depends(get_pool)] # Injects the shared psycopg connection pool created at app startup.

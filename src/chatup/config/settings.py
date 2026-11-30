@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
     postgres_db: str = "chatup"
 
+    # Postgres connection pool (psycopg_pool)
+    postgres_pool_min_size: int = 1
+    postgres_pool_max_size: int = 10
+    postgres_pool_open: bool = True
+
     # Models
     groq_api_key: str = ""
     chat_model: str = "llama-3.3-70b-versatile"
@@ -22,10 +27,26 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        """SQLAlchemy URL (psycopg3 dialect) — used by the ORM and Alembic."""
         return (
             f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+    @property
+    def postgres_dsn(self) -> str:
+        """Plain libpq DSN — used by psycopg / psycopg_pool (no dialect prefix)."""
+        return (
+            f"postgresql://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+    @property
+    def postgres_row_factory(self):
+        """Return query rows as dicts so repositories can return dict records."""
+        from psycopg.rows import dict_row
+
+        return dict_row
 
 
 @lru_cache

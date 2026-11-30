@@ -14,7 +14,7 @@ def ensure_user(
     with pool.connection() as conn:
         conn.execute(
             """
-            INSERT INTO chatup_users (user_id, display_name)
+            INSERT INTO users (user_id, display_name)
             VALUES (%s, %s)
             ON CONFLICT (user_id) DO NOTHING
             """,
@@ -23,7 +23,7 @@ def ensure_user(
         row = conn.execute(
             """
             SELECT user_id, display_name, created_at
-            FROM chatup_users
+            FROM users
             WHERE user_id = %s
             """,
             (user_id,),
