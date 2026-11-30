@@ -1,6 +1,13 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Literal
+
+
+def _non_blank_title(value: str) -> str:
+    title = value.strip()
+    if not title:
+        raise ValueError("Title cannot be empty.")
+    return title
 
 
 class LoginRequest(BaseModel):
@@ -16,9 +23,13 @@ class UserResponse(BaseModel):
 class ThreadCreate(BaseModel):
     title: str = Field("New Thread", description="The title of the new thread.")
 
+    _validate_title = field_validator("title")(_non_blank_title)
+
 
 class ThreadUpdate(BaseModel):
     title: str = Field(..., description="The new title of the thread.")
+
+    _validate_title = field_validator("title")(_non_blank_title)
 
 
 class ThreadResponse(BaseModel):
