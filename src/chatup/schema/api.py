@@ -1,3 +1,4 @@
+from datetime import datetime
 from pydantic import BaseModel, Field
 from typing import Literal
 
@@ -23,8 +24,8 @@ class ThreadUpdate(BaseModel):
 class ThreadResponse(BaseModel):
     thread_id: str = Field(..., description="The unique identifier of the thread.")
     title: str = Field(..., description="The title of the thread.")
-    created_at: str = Field(..., description="The timestamp when the thread was created.")
-    updated_at: str = Field(..., description="The timestamp when the thread was last updated.")
+    created_at: datetime = Field(..., description="The timestamp when the thread was created.")
+    updated_at: datetime = Field(..., description="The timestamp when the thread was last updated.")
 
 
 class ChatRequest(BaseModel):
