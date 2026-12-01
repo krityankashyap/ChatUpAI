@@ -6,7 +6,15 @@ from psycopg_pool import ConnectionPool
 
 from chatup.repositories import ensure_thread
 from chatup.repositories import list_threads as list_threads_repo
-from chatup.repositories import update_thread_title
+from chatup.repositories import thread_belongs_to_user, update_thread_title
+
+
+def assert_thread_belongs_to_user(
+    pool: ConnectionPool, user_id: str, thread_id: str
+) -> None:
+    """Raise if the thread does not exist or isn't owned by the user."""
+    if not thread_belongs_to_user(pool, user_id, thread_id):
+        raise ValueError("Thread not found for user.")
 
 
 def list_user_threads(pool: ConnectionPool, user_id: str) -> list[dict]:

@@ -53,7 +53,7 @@ class MessageResponse(BaseModel):
 
 
 class ChatResponse(BaseModel):
-    message_id: str = Field(..., description="The unique identifier of the chat message.")
+    reply: str = Field(..., description="The assistant's reply message.")
     thread_id: str = Field(..., description="The unique identifier of the thread.")
     
 

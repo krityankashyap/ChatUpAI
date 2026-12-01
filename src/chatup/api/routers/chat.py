@@ -1,13 +1,43 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
-from chatup.api.deps import UserIdDependency
+from fastapi import APIRouter, HTTPException, status
 
-from chatup.schema.api import MessageResponse
+from chatup.api.deps import PoolDependency, UserIdDependency
+from chatup.repositories import touch_thread
+from chatup.schema.api import ChatRequest, ChatResponse, MessageResponse
+from chatup.services.chat import chat_once
 
 router = APIRouter(prefix="/api/threads", tags=["threads"])
 
 
-@router.get("/{thread_id}/messages", response_model= MessageResponse)
+@router.get("/{thread_id}/messages", response_model=MessageResponse)
 def list_messages(thread_id: str, user_id: UserIdDependency) -> MessageResponse:
     return MessageResponse(thread_id=thread_id, messages=[])
+
+
+@router.post("/{thread_id}/chat", response_model=ChatResponse)
+def chat_in_thread(
+    thread_id: str,
+    body: ChatRequest,
+    pool: PoolDependency,
+    user_id: UserIdDependency,  # resolved from the X-User-Id header (401 if missing)
+) -> ChatResponse:
+    try:
+        # Run one chat turn; chat_once also enforces thread ownership.
+        reply, tid = chat_once(pool, user_id, thread_id, body.message)
+    except HTTPException:
+        raise  # already an HTTP error — pass it through untouched
+    except ValueError as exc:
+        # Ownership/not-found failures from chat_once -> 404.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except Exception as exc:
+        # Anything else (e.g. the LLM call failing) -> 500.
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
+        ) from exc
+
+    # Only reached on success: bump the thread's updated_at so it sorts to the top.
+    touch_thread(pool, thread_id)
+    return ChatResponse(reply=reply, thread_id=tid)

@@ -89,3 +89,4 @@ def touch_thread(pool: ConnectionPool, thread_id: str) -> None:
             "UPDATE chatup_threads SET updated_at = NOW() WHERE thread_id = %s",
             (thread_id,),
         )
+
