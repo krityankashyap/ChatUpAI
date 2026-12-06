@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from chatup.agents.runtime import create_app_runtime
 from chatup.api.deps import shutdown_runtime
 from chatup.api.routers import auth, chat, health, memory, threads
 from chatup.config import get_settings
@@ -13,12 +14,16 @@ from chatup.repositories import create_pool
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    pool = create_pool(get_settings())
+    settings = get_settings()
+    pool = create_pool(settings)
+    runtime = create_app_runtime(settings)
     application.state.pool = pool
+    application.state.runtime = runtime
     try:
         yield
     finally:
         pool.close()
+        runtime.close()
         shutdown_runtime()
 
 

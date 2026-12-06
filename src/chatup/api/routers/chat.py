@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
-from chatup.api.deps import PoolDependency, UserIdDependency
+from chatup.api.deps import PoolDependency, RuntimeDependency, UserIdDependency
 from chatup.repositories import touch_thread
 from chatup.schema.api import ChatRequest, ChatResponse, MessageResponse
 from chatup.services.chat import chat_once
@@ -20,11 +20,12 @@ def chat_in_thread(
     thread_id: str,
     body: ChatRequest,
     pool: PoolDependency,
+    runtime: RuntimeDependency,  # shared agent runtime (PostgresSaver-backed)
     user_id: UserIdDependency,  # resolved from the X-User-Id header (401 if missing)
 ) -> ChatResponse:
     try:
         # Run one chat turn; chat_once also enforces thread ownership.
-        reply, tid = chat_once(pool, user_id, thread_id, body.message)
+        reply, tid = chat_once(pool, runtime, user_id, thread_id, body.message)
     except HTTPException:
         raise  # already an HTTP error — pass it through untouched
     except ValueError as exc:
