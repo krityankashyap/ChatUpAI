@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+from contextlib import AbstractContextManager
 
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
@@ -28,8 +29,7 @@ class AppRuntime:
     checkpointer: PostgresSaver
     agent: CompiledStateGraph
     # Keeps the checkpointer's connection context manager alive for the app's
-    # lifetime — otherwise it's GC'd and the DB connection closes.
-    _checkpointer_cm: Any = field(default=None, repr=False)
+    _checkpointer_cm: AbstractContextManager[PostgresSaver] = field(default=None, repr=False)
 
     @classmethod
     def create_app_runtime(cls, settings: Settings) -> AppRuntime:
