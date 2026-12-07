@@ -4,15 +4,29 @@ from fastapi import APIRouter, HTTPException, status
 
 from chatup.api.deps import PoolDependency, RuntimeDependency, UserIdDependency
 from chatup.repositories import touch_thread
-from chatup.schema.api import ChatRequest, ChatResponse, MessageResponse
-from chatup.services.chat import chat_once
+from chatup.schema.api import ChatRequest, ChatResponse, MessageItem, MessageResponse
+from chatup.services.chat import chat_once, get_thread_message_list
 
 router = APIRouter(prefix="/api/threads", tags=["threads"])
 
 
 @router.get("/{thread_id}/messages", response_model=MessageResponse)
-def list_messages(thread_id: str, user_id: UserIdDependency) -> MessageResponse:
-    return MessageResponse(thread_id=thread_id, messages=[])
+def list_messages(
+    thread_id: str,
+    pool: PoolDependency,
+    runtime: RuntimeDependency,
+    user_id: UserIdDependency,
+) -> MessageResponse:
+    try:
+        # Reads persisted history; also enforces thread ownership.
+        history = get_thread_message_list(pool, runtime, user_id, thread_id)
+    except ValueError as exc:
+        # Ownership/not-found failures -> 404.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    messages = [MessageItem(role=m["role"], content=m["content"]) for m in history]
+    return MessageResponse(thread_id=thread_id, messages=messages)
 
 
 @router.post("/{thread_id}/chat", response_model=ChatResponse)

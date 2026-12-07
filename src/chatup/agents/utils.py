@@ -27,3 +27,18 @@ def extract_assistant_reply(messages: list[BaseMessage]) -> str:
         if text:
             return text
     return ""
+
+
+def checkpoint_messages_to_chat(messages: list[BaseMessage]) -> list[dict[str, str]]:
+    """Convert a list of checkpoint messages to a chat-friendly format."""
+    chat_messages: list[dict[str, str]]= []
+
+    for message in messages:
+        if isinstance(message, AIMessage):
+            role = "assistant"
+        else:
+            role = "user"
+        content = _content(message)
+        chat_messages.append({"role": role, "content": content})
+
+    return chat_messages
