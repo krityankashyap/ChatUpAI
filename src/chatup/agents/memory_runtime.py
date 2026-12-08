@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from langmem.reflection import ReflectionExecutor
+from langmem import create_memory_store_manager
+from langchain_groq import ChatGroq
 from langgraph.store.postgres import PostgresStore
 
+from chatup.agents.schema import Episode, ProceduralBehaviour, SemanticFact, UserProfile
 from chatup.config import Settings
 
 
@@ -20,3 +25,72 @@ def build_store(settings: Settings) -> PostgresStore:
     # otherwise it's garbage-collected and the DB connection closes.
     store._cm = store_cm  # type: ignore[attr-defined]
     return store
+
+@dataclass
+class MemoryRuntime:
+    settings: Settings
+    semantic: ReflectionExecutor
+    profile: ReflectionExecutor
+    episodic: ReflectionExecutor
+    procedural: ReflectionExecutor
+
+
+def build_memory_runtime(settings: Settings) -> MemoryRuntime:
+    """Build a MemoryRuntime: a ReflectionExecutor for semantic memory."""
+    # Pass an explicit Groq model instance — langmem's init_chat_model can't
+    # infer the provider from a slashed name like "openai/gpt-oss-20b".
+    model = ChatGroq(model=settings.memory_model, api_key=settings.groq_api_key)
+    # Build the store once and share it across all managers (one DB connection).
+    store = build_store(settings)
+
+    semantic_manager = create_memory_store_manager(
+        model,
+        namespace=("users", "{langgraph_user_id}", "semantic"),
+        schemas=[SemanticFact],
+        instructions=(
+            "Extract durable facts and knowledge from the conversation that are "
+            "worth remembering independently of when they were learned."
+        ),
+        store=store,
+    )
+
+    profile_manager = create_memory_store_manager(
+        model,
+        namespace=("users", "{langgraph_user_id}", "profile"),
+        schemas=[UserProfile],
+        instructions=(
+            "Extract stable attributes of the user's profile: identity, role, "
+            "settings, and long-standing preferences."
+        ),
+        store=store,
+    )
+
+    episodic_manager = create_memory_store_manager(
+        model,
+        namespace=("users", "{langgraph_user_id}", "episodic"),
+        schemas=[Episode],
+        instructions=(
+            "Extract notable past events or interactions: what happened, the "
+            "context around it, and the outcome."
+        ),
+        store=store,
+    )
+
+    procedural_manager = create_memory_store_manager(
+        model,
+        namespace=("users", "{langgraph_user_id}", "procedural"),
+        schemas=[ProceduralBehaviour],
+        instructions=(
+            "Extract how-to knowledge: rules, routines, and steps the assistant "
+            "should follow when performing tasks."
+        ),
+        store=store,
+    )
+    return MemoryRuntime(
+        settings=settings,
+        semantic=ReflectionExecutor(semantic_manager),
+        profile=ReflectionExecutor(profile_manager),
+        episodic=ReflectionExecutor(episodic_manager),
+        procedural=ReflectionExecutor(procedural_manager),
+    )
+
