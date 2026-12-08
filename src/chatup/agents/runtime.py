@@ -8,8 +8,10 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.postgres import PostgresStore
 
 from chatup.agents.build import build_agent
+from chatup.agents.memory_runtime import build_store
 from chatup.agents.utils import checkpoint_messages_to_chat
 from chatup.config import Settings
 
@@ -29,29 +31,37 @@ class AppRuntime:
     settings: Settings
     checkpointer: PostgresSaver
     agent: CompiledStateGraph
+    store: PostgresStore | None = None
     # Keeps the checkpointer's connection context manager alive for the app's
+    # lifetime — otherwise it's GC'd and the DB connection closes.
     _checkpointer_cm: AbstractContextManager[PostgresSaver] = field(default=None, repr=False)
 
     @classmethod
     def create_app_runtime(cls, settings: Settings) -> AppRuntime:
-        """Build an AppRuntime: open a Postgres checkpointer and an agent on it."""
+        """Build an AppRuntime: open a Postgres checkpointer, store, and agent."""
         # from_conn_string needs the plain libpq DSN, not the SQLAlchemy URL.
         checkpointer_cm = PostgresSaver.from_conn_string(settings.postgres_dsn)
         checkpointer = checkpointer_cm.__enter__()
         checkpointer.setup()
-        agent = build_agent(settings, checkpointer)
+        store = build_store(settings)  # long-term memory store (cross-thread)
+        agent = build_agent(settings, checkpointer, store)
         return cls(
             settings=settings,
             checkpointer=checkpointer,
             agent=agent,
+            store=store,
             _checkpointer_cm=checkpointer_cm,
         )
 
     def close(self) -> None:
-        """Release the checkpointer's database connection."""
+        """Release the checkpointer's and store's database connections."""
         if self._checkpointer_cm is not None:
             self._checkpointer_cm.__exit__(None, None, None)
             self._checkpointer_cm = None
+        store_cm = getattr(self.store, "_cm", None)
+        if store_cm is not None:
+            store_cm.__exit__(None, None, None)
+            self.store._cm = None  # type: ignore[attr-defined]
 
     def chat(self, user_id: str, thread_id: str, user_message: str) -> tuple[str, list[BaseMessage]]:
         config = self._chat_config(user_id, thread_id)

@@ -4,11 +4,16 @@ from langchain.agents import create_agent
 from langchain_groq import ChatGroq
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.postgres import PostgresStore
 
 from chatup.config import Settings
 
 
-def build_agent(settings: Settings, checkpointer: PostgresSaver) -> CompiledStateGraph:
+def build_agent(
+    settings: Settings,
+    checkpointer: PostgresSaver,
+    store: PostgresStore | None = None,
+) -> CompiledStateGraph:
     """Build a LangGraph agent whose state is persisted in Postgres."""
     # Pass an explicit Groq model instance — create_agent can't infer the
     # provider from a slashed name like "openai/gpt-oss-120b".
@@ -17,4 +22,5 @@ def build_agent(settings: Settings, checkpointer: PostgresSaver) -> CompiledStat
         model,                     # the LLM the agent runs on
         tools=[],                  # no tools yet — plain chat agent
         checkpointer=checkpointer, # persists per-thread state to Postgres
+        store=store,               # long-term memory store (cross-thread)
     ).with_config({"recursion_limit": 50})  # cap graph steps to avoid runaway loops
