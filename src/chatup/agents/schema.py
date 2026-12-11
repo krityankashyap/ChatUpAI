@@ -32,18 +32,18 @@ class UserProfile(BaseModel):
     """Schema for user-profile memory — durable facts and preferences about the
     user (identity, settings, long-standing likes/dislikes)."""
 
-    name: Optional[str] = None,
-    age: Optional[int] = None,
-    language: Optional[str] = None,
-    timezone: Optional[str] = None,
-    gender: Optional[str] = None,
-    occupation: Optional[str] = None,
-    communication_style: Optional[str] = None,
-    interests: Optional[str] = None,
-    goals: Optional[str] = None,
-    expertise_area: Optional[str] = None,
-    preferences: Optional[str] = None,
-    notes: Optional[str] = None,
+    name: Optional[str] = None
+    age: Optional[int] = None
+    language: Optional[str] = None
+    timezone: Optional[str] = None
+    gender: Optional[str] = None
+    occupation: Optional[str] = None
+    communication_style: Optional[str] = None
+    interests: Optional[str] = None
+    goals: Optional[str] = None
+    expertise_area: Optional[str] = None
+    preferences: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class SemanticFact(BaseModel):

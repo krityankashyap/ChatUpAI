@@ -11,9 +11,19 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.postgres import PostgresStore
 
 from chatup.agents.build import build_agent
-from chatup.agents.memory_runtime import build_store
+from chatup.agents.memory_runtime import MemoryRuntime, build_memory_runtime, build_store
 from chatup.agents.utils import checkpoint_messages_to_chat
 from chatup.config import Settings
+
+
+# Public memory-type names -> the store namespace segment they map to.
+_MEMORY_TYPE_TO_NAMESPACE = {
+    "semantic": "semantic",
+    "episodic": "episodic",
+    "profile": "profile",
+    "user_profile": "profile",
+    "procedural": "procedural",
+}
 
 
 def extract_assistant_reply(messages: list[BaseMessage]) -> str:
@@ -32,6 +42,7 @@ class AppRuntime:
     checkpointer: PostgresSaver
     agent: CompiledStateGraph
     store: PostgresStore | None = None
+    memory: MemoryRuntime | None = None
     # Keeps the checkpointer's connection context manager alive for the app's
     # lifetime — otherwise it's GC'd and the DB connection closes.
     _checkpointer_cm: AbstractContextManager[PostgresSaver] = field(default=None, repr=False)
@@ -45,11 +56,13 @@ class AppRuntime:
         checkpointer.setup()
         store = build_store(settings)  # long-term memory store (cross-thread)
         agent = build_agent(settings, checkpointer, store)
+        memory = build_memory_runtime(settings)  # background memory managers
         return cls(
             settings=settings,
             checkpointer=checkpointer,
             agent=agent,
             store=store,
+            memory=memory,
             _checkpointer_cm=checkpointer_cm,
         )
 
@@ -71,6 +84,7 @@ class AppRuntime:
         )
         snapshot = self.agent.get_state(config)
         messages = (snapshot.values or {}).get("messages") or []
+        self.memory.schedule_background(messages, config)
         return extract_assistant_reply(messages), messages
 
     def get_chat_history(self, user_id: str, thread_id: str) -> list[dict[str, str]]:
@@ -79,6 +93,43 @@ class AppRuntime:
         snapshot = self.agent.get_state(config)
         messages = (snapshot.values or {}).get("messages") or []
         return checkpoint_messages_to_chat(messages)
+
+    def list_memories(self, user_id: str, limit: int = 100) -> dict[str, list]:
+        """Return this user's long-term memories grouped by type.
+
+        Searches the store under each per-user namespace and returns a dict
+        keyed by memory type, each holding up to ``limit`` store search results.
+        """
+        if self.store is None:
+            return {"semantic": [], "procedural": [], "episodic": [], "user_profile": []}
+        return {
+            "semantic": self.store.search(("users", user_id, "semantic"), limit=limit),
+            "procedural": self.store.search(("users", user_id, "procedural"), limit=limit),
+            "episodic": self.store.search(("users", user_id, "episodic"), limit=limit),
+            "user_profile": self.store.search(("users", user_id, "profile"), limit=limit),
+        }
+
+    def list_memories_by_type(
+        self, user_id: str, memory_type: str, limit: int = 100
+    ) -> list[dict]:
+        """Return one memory type's stored contents for a user.
+
+        Returns an empty list if there is no store or ``memory_type`` is unknown.
+        """
+        namespace_key = _MEMORY_TYPE_TO_NAMESPACE.get(memory_type)
+        if self.store is None or namespace_key is None:
+            return []
+        items = self.store.search(("users", user_id, namespace_key), limit=limit)
+        return [item.value for item in items]
+
+    def schedule_memory_update(
+        self, user_id: str, thread_id: str, messages: list[BaseMessage]
+    ) -> None:
+        """Queue a background long-term-memory extraction for this conversation."""
+        if self.memory is None:
+            return
+        config = self._chat_config(user_id, thread_id)
+        self.memory.schedule_background(messages, config)
 
     def _chat_config(self, user_id: str, thread_id: str) -> RunnableConfig:
         return {

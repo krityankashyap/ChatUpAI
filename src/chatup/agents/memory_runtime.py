@@ -37,13 +37,13 @@ class MemoryRuntime:
     episodic: ReflectionExecutor
     procedural: ReflectionExecutor
 
-def schedule_background(self, messages: list[BaseMessage], config: RunnableConfig) -> None:
-    delay = self.settings.background_schedule_interval
-    payload= {"messages" : messages_to_groqai_dicts(messages)}
-    for executor in (self.semantic, self.profile, self.episodic, self.procedural):
-        executor.submit(messages= payload, after_seconds= delay, config=config)
-        
-    
+    def schedule_background(self, messages: list[BaseMessage], config: RunnableConfig) -> None:
+        """Queue a background memory-extraction pass across all four managers."""
+        delay = self.settings.background_schedule_interval
+        payload = {"messages": messages_to_groqai_dicts(messages)}
+        for executor in (self.semantic, self.profile, self.episodic, self.procedural):
+            executor.submit(payload, config=config, after_seconds=delay)
+
 
 
 def build_memory_runtime(settings: Settings) -> MemoryRuntime:
@@ -99,9 +99,9 @@ def build_memory_runtime(settings: Settings) -> MemoryRuntime:
     )
     return MemoryRuntime(
         settings=settings,
-        semantic=ReflectionExecutor(semantic_manager),
-        profile=ReflectionExecutor(profile_manager),
-        episodic=ReflectionExecutor(episodic_manager),
-        procedural=ReflectionExecutor(procedural_manager),
+        semantic=ReflectionExecutor(semantic_manager, store=store),
+        profile=ReflectionExecutor(profile_manager, store=store),
+        episodic=ReflectionExecutor(episodic_manager, store=store),
+        procedural=ReflectionExecutor(procedural_manager, store=store),
     )
 

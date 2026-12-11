@@ -6,7 +6,21 @@ Base URL: `http://127.0.0.1:8000`
 `GET /api/health` requires an `X-User-Id` header. A missing/empty header
 returns `401`.
 
-Example responses below were captured from a live run (user `postman_demo`).
+Example responses below were captured from a live run (user `md_demo3`).
+
+## Endpoints
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET  | `/api/health` | no | Liveness check |
+| POST | `/api/auth/login` | no | Ensure user + default thread |
+| GET  | `/api/threads/` | yes | List the user's threads |
+| POST | `/api/threads/` | yes | Create a thread |
+| PATCH | `/api/threads/{thread_id}` | yes | Rename a thread |
+| POST | `/api/threads/{thread_id}/chat` | yes | Send a message, get the reply |
+| GET  | `/api/threads/{thread_id}/messages` | yes | Get a thread's messages |
+| GET  | `/api/memory/` | yes | All long-term memories, grouped |
+| GET  | `/api/memory/{memory_type}` | yes | One memory type |
 
 ---
 
@@ -36,23 +50,51 @@ Content-Type: application/json
 **Request body**
 
 ```json
-{ "user_id": "postman_demo", "display_name": "Postman Demo" }
+{ "user_id": "md_demo3", "display_name": "MD Demo3" }
 ```
 
 **Response** `200 OK`
 
 ```json
-{ "user_id": "postman_demo", "display_name": "Postman Demo" }
+{ "user_id": "md_demo3", "display_name": "MD Demo3" }
 ```
 
 ---
 
-## 3. Create thread
+## 3. List threads
+
+```
+GET /api/threads/
+X-User-Id: md_demo3
+```
+
+**Response** `200 OK`
+
+```json
+[
+  {
+    "thread_id": "md_demo3:c787ab7f-8d18-4238-94e1-259a42616dbe",
+    "title": "Demo thread",
+    "created_at": "2026-12-11T13:36:25.166823Z",
+    "updated_at": "2026-12-11T13:36:25.166823Z"
+  },
+  {
+    "thread_id": "md_demo3-default-thread",
+    "title": "Main chat",
+    "created_at": "2026-12-11T13:36:25.137544Z",
+    "updated_at": "2026-12-11T13:36:25.137544Z"
+  }
+]
+```
+
+---
+
+## 4. Create thread
 
 ```
 POST /api/threads/
 Content-Type: application/json
-X-User-Id: postman_demo
+X-User-Id: md_demo3
 ```
 
 **Request body**
@@ -65,39 +107,11 @@ X-User-Id: postman_demo
 
 ```json
 {
-  "thread_id": "postman_demo:486cb831-142e-4345-9939-71a67df831cc",
+  "thread_id": "md_demo3:c787ab7f-8d18-4238-94e1-259a42616dbe",
   "title": "Demo thread",
-  "created_at": "2026-12-07T14:53:42.921217Z",
-  "updated_at": "2026-12-07T14:53:42.921217Z"
+  "created_at": "2026-12-11T13:36:25.166823Z",
+  "updated_at": "2026-12-11T13:36:25.166823Z"
 }
-```
-
----
-
-## 4. List threads
-
-```
-GET /api/threads/
-X-User-Id: postman_demo
-```
-
-**Response** `200 OK`
-
-```json
-[
-  {
-    "thread_id": "postman_demo:486cb831-142e-4345-9939-71a67df831cc",
-    "title": "Demo thread",
-    "created_at": "2026-12-07T14:53:42.921217Z",
-    "updated_at": "2026-12-07T14:53:42.921217Z"
-  },
-  {
-    "thread_id": "postman_demo-default-thread",
-    "title": "Main chat",
-    "created_at": "2026-12-07T14:53:42.903674Z",
-    "updated_at": "2026-12-07T14:53:42.903674Z"
-  }
-]
 ```
 
 ---
@@ -107,7 +121,7 @@ X-User-Id: postman_demo
 ```
 PATCH /api/threads/{thread_id}
 Content-Type: application/json
-X-User-Id: postman_demo
+X-User-Id: md_demo3
 ```
 
 **Request body**
@@ -120,10 +134,10 @@ X-User-Id: postman_demo
 
 ```json
 {
-  "thread_id": "postman_demo:486cb831-142e-4345-9939-71a67df831cc",
+  "thread_id": "md_demo3:c787ab7f-8d18-4238-94e1-259a42616dbe",
   "title": "Demo thread (renamed)",
-  "created_at": "2026-12-07T14:53:42.921217Z",
-  "updated_at": "2026-12-07T14:53:42.970953Z"
+  "created_at": "2026-12-11T13:36:25.166823Z",
+  "updated_at": "2026-12-11T13:36:25.223765Z"
 }
 ```
 
@@ -131,27 +145,27 @@ X-User-Id: postman_demo
 
 ## 6. Chat in thread
 
-Runs one agent turn; history is persisted per thread by the PostgresSaver
-checkpointer.
+Runs one agent turn. History is persisted per thread by the PostgresSaver
+checkpointer, and a background pass extracts long-term memories.
 
 ```
 POST /api/threads/{thread_id}/chat
 Content-Type: application/json
-X-User-Id: postman_demo
+X-User-Id: md_demo3
 ```
 
 **Request body**
 
 ```json
-{ "message": "Hello! My lucky number is 7. Reply with just OK." }
+{ "message": "What is 2+2? Reply with just the number." }
 ```
 
 **Response** `200 OK`
 
 ```json
 {
-  "reply": "OK",
-  "thread_id": "postman_demo:486cb831-142e-4345-9939-71a67df831cc"
+  "reply": "4",
+  "thread_id": "md_demo3:c787ab7f-8d18-4238-94e1-259a42616dbe"
 }
 ```
 
@@ -163,34 +177,107 @@ Returns the thread's persisted conversation.
 
 ```
 GET /api/threads/{thread_id}/messages
-X-User-Id: postman_demo
+X-User-Id: md_demo3
 ```
 
 **Response** `200 OK`
 
 ```json
 {
-  "thread_id": "postman_demo:486cb831-142e-4345-9939-71a67df831cc",
+  "thread_id": "md_demo3:c787ab7f-8d18-4238-94e1-259a42616dbe",
   "messages": [
-    { "role": "user", "content": "Hello! My lucky number is 7. Reply with just OK." },
-    { "role": "assistant", "content": "OK" }
+    { "role": "user", "content": "What is 2+2? Reply with just the number." },
+    { "role": "assistant", "content": "4" }
   ]
 }
 ```
 
 ---
 
-## 8. List memory
+## 8. List all memory
+
+Returns the user's long-term memories grouped by type: `semantic`,
+`episodic`, `profile`, `procedural`. Each entry is a stored memory object.
+Entries written by the agent's background extraction have the shape
+`{ "kind": "<Schema>", "content": { ... } }`.
 
 ```
 GET /api/memory/
-X-User-Id: postman_demo
+X-User-Id: md_demo3
 ```
 
 **Response** `200 OK`
 
 ```json
-{ "semantic": [], "episodic": [], "profile": [], "procedural": [] }
+{
+  "semantic": [
+    {
+      "kind": "SemanticFact",
+      "content": { "fact": "User named Dana loves hiking.", "context": "", "category": "User Profile" }
+    }
+  ],
+  "episodic": [
+    {
+      "kind": "Episode",
+      "content": {
+        "observation": "User introduced themselves as Dana and shared they love hiking.",
+        "thoughts": "Captured the user's identity and hobby for future reference.",
+        "action": "Responded with \"OK\".",
+        "result": "The interaction was acknowledged and recorded."
+      }
+    }
+  ],
+  "profile": [
+    {
+      "kind": "UserProfile",
+      "content": {
+        "name": "Dana",
+        "age": null,
+        "language": null,
+        "timezone": null,
+        "gender": null,
+        "occupation": null,
+        "communication_style": null,
+        "interests": null,
+        "goals": null,
+        "expertise_area": null,
+        "preferences": "hiking",
+        "notes": null
+      }
+    }
+  ],
+  "procedural": [
+    {
+      "kind": "ProceduralBehaviour",
+      "content": { "rules": "Reply with the exact minimal response when the user requests brevity (e.g. \"Reply with just OK\")." }
+    }
+  ]
+}
+```
+
+---
+
+## 9. List memory by type
+
+Returns a single memory type. Valid `memory_type` values: `semantic`,
+`episodic`, `profile`, `procedural`. An unknown type returns `404`.
+
+```
+GET /api/memory/{memory_type}
+X-User-Id: md_demo3
+```
+
+**Example:** `GET /api/memory/semantic`
+
+**Response** `200 OK`
+
+```json
+[
+  {
+    "kind": "SemanticFact",
+    "content": { "fact": "User named Dana loves hiking.", "context": "", "category": "User Profile" }
+  }
+]
 ```
 
 ---
@@ -201,4 +288,5 @@ X-User-Id: postman_demo
 |--------|------|------|
 | `401 Unauthorized` | Missing/empty `X-User-Id` header | `{ "detail": "Missing X-User-Id header." }` |
 | `404 Not Found` | Thread doesn't exist or isn't owned by the user | `{ "detail": "Thread not found for user." }` |
+| `404 Not Found` | Unknown memory type | `{ "detail": "Unknown memory type 'bogus'." }` |
 | `422 Unprocessable Entity` | Blank title on create/rename | `{ "detail": [ ... "Title cannot be empty." ... ] }` |

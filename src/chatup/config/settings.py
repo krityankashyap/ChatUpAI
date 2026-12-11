@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     chat_model: str = "llama-3.3-70b-versatile"
     memory_model: str = "llama-3.1-8b-instant"
 
-    background_de_interval: int = 5  # seconds between background memory updates
+    background_schedule_interval: int = 5  # seconds before background memory updates run
 
     @property
     def database_url(self) -> str:
