@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from contextlib import AbstractContextManager
 
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
@@ -86,6 +86,34 @@ class AppRuntime:
         messages = (snapshot.values or {}).get("messages") or []
         self.memory.schedule_background(messages, config)
         return extract_assistant_reply(messages), messages
+
+    def stream_chat(self, user_id: str, thread_id: str, user_message: str):
+        """Yield SSE-style events for one chat turn: tokens then a final 'done'.
+
+        Streams assistant tokens as they are generated, then persists history,
+        schedules background memory, and emits the complete reply.
+        """
+        config = self._chat_config(user_id, thread_id)
+        yield {"type": "token_start"}
+        for chunk, _meta in self.agent.stream(
+            {"messages": [{"role": "user", "content": user_message}]},
+            config=config,
+            stream_mode="messages",
+        ):
+            if isinstance(chunk, AIMessageChunk):
+                content = chunk.content
+                text = content if isinstance(content, str) else str(content)
+                if text:
+                    yield {"type": "token", "content": text}
+        snapshot = self.agent.get_state(config)
+        messages = (snapshot.values or {}).get("messages") or []
+        if self.memory is not None:
+            self.memory.schedule_background(messages, config)
+        yield {
+            "type": "done",
+            "reply": extract_assistant_reply(messages),
+            "thread_id": thread_id,
+        }
 
     def get_chat_history(self, user_id: str, thread_id: str) -> list[dict[str, str]]:
         """Return this thread's persisted conversation as chat-friendly dicts."""

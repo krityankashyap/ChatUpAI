@@ -12,7 +12,9 @@ def _non_blank_title(value: str) -> str:
 
 class LoginRequest(BaseModel):
     user_id: str = Field(..., description="The unique identifier of the user.")
-    display_name: str = Field(..., description="The display name of the user.")
+    display_name: str | None = Field(
+        default=None, description="The display name of the user (optional)."
+    )
 
 
 class UserResponse(BaseModel):

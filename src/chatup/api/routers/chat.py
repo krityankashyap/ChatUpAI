@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 
 from chatup.api.deps import PoolDependency, RuntimeDependency, UserIdDependency
 from chatup.repositories import touch_thread
 from chatup.schema.api import ChatRequest, ChatResponse, MessageItem, MessageResponse
-from chatup.services.chat import chat_once, get_thread_message_list
+from chatup.services.chat import chat_once, get_thread_message_list, stream_chat_once
 
 router = APIRouter(prefix="/api/threads", tags=["threads"])
 
@@ -56,3 +59,32 @@ def chat_in_thread(
     # Only reached on success: bump the thread's updated_at so it sorts to the top.
     touch_thread(pool, thread_id)
     return ChatResponse(reply=reply, thread_id=tid)
+
+
+@router.post("/{thread_id}/chat/stream")
+def chat_in_thread_stream(
+    thread_id: str,
+    body: ChatRequest,
+    pool: PoolDependency,
+    runtime: RuntimeDependency,
+    user_id: UserIdDependency,
+) -> StreamingResponse:
+    # Ownership check up front so failures return a clean 404 before streaming.
+    try:
+        events = stream_chat_once(pool, runtime, user_id, thread_id, body.message)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+
+    def event_stream():
+        try:
+            for event in events:
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as exc:  # surface errors to the client as an SSE event
+            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+        else:
+            # Bump updated_at only after a successful turn.
+            touch_thread(pool, thread_id)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")

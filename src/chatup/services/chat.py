@@ -25,6 +25,19 @@ def chat_once(
     return reply, thread_id
 
 
+def stream_chat_once(
+    pool: ConnectionPool,
+    runtime: AppRuntime,
+    user_id: str,
+    thread_id: str,
+    message: str,
+):
+    """Ownership-checked generator of chat-stream events for one turn."""
+    # Ownership guard: raises if the thread isn't this user's (router -> 404).
+    assert_thread_belongs_to_user(pool, user_id, thread_id)
+    return runtime.stream_chat(user_id, thread_id, message)
+
+
 def get_thread_message_list(
     pool: ConnectionPool,
     runtime: AppRuntime,
