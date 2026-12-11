@@ -17,5 +17,12 @@
   "files.exclude": {
     "**/__pycache__": true,
     "**/*.pyc": true
+  },
+  // Suggest auto-imports as you type and add the import on accept
+  "python.analysis.autoImportCompletions": true,
+  "python.analysis.importFormat": "absolute",
+  // Organize imports (isort) automatically when a Python file is saved
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit"
   }
 }

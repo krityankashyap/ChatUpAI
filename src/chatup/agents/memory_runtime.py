@@ -5,9 +5,12 @@ from langmem.reflection import ReflectionExecutor
 from langmem import create_memory_store_manager
 from langchain_groq import ChatGroq
 from langgraph.store.postgres import PostgresStore
+from chatup.agents.utils import checkpoint_messages_to_chat, messages_to_groqai_dicts
 
 from chatup.agents.schema import Episode, ProceduralBehaviour, SemanticFact, UserProfile
 from chatup.config import Settings
+from langchain_core.messages import BaseMessage
+from langchain_core.runnables import RunnableConfig
 
 
 def build_store(settings: Settings) -> PostgresStore:
@@ -33,6 +36,14 @@ class MemoryRuntime:
     profile: ReflectionExecutor
     episodic: ReflectionExecutor
     procedural: ReflectionExecutor
+
+def schedule_background(self, messages: list[BaseMessage], config: RunnableConfig) -> None:
+    delay = self.settings.background_schedule_interval
+    payload= {"messages" : messages_to_groqai_dicts(messages)}
+    for executor in (self.semantic, self.profile, self.episodic, self.procedural):
+        executor.submit(messages= payload, after_seconds= delay, config=config)
+        
+    
 
 
 def build_memory_runtime(settings: Settings) -> MemoryRuntime:

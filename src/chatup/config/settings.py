@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     chat_model: str = "llama-3.3-70b-versatile"
     memory_model: str = "llama-3.1-8b-instant"
 
+    background_de_interval: int = 5  # seconds between background memory updates
+
     @property
     def database_url(self) -> str:
         """SQLAlchemy URL (psycopg3 dialect) — used by the ORM and Alembic."""

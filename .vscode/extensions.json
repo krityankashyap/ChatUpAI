@@ -1,0 +1,13 @@
+{
+  // Extensions recommended for this project. VS Code prompts to install these
+  // when the workspace is opened (Extensions view -> "Recommended").
+  "recommendations": [
+    // Core Python support (interpreter, debugging, test running)
+    "ms-python.python",
+    // Pylance: auto-import suggestions, "Add import" quick-fixes,
+    // unused-import detection, and go-to-definition
+    "ms-python.vscode-pylance",
+    // isort: sort and organize imports (manually or on save)
+    "ms-python.isort"
+  ]
+}
