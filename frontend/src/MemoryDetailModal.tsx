@@ -6,6 +6,7 @@ import {
   formatDisplayValue,
   formatRelativeTime,
   isPlainObject,
+  memoryContent,
   memoryTitle,
 } from "./memoryShared";
 
@@ -23,7 +24,7 @@ export function MemoryDetailModal({ item, tab, index, onClose }: MemoryDetailMod
   const title = memoryTitle(item, index);
   const when = formatRelativeTime(item.updated_at ?? item.created_at);
   const meta = TAB_META[tab];
-  const value = item.value;
+  const value = memoryContent(item.value);
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;

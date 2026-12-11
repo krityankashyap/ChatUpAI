@@ -1187,7 +1187,7 @@ button {
   background: var(--accent-soft);
 }
 
-.memory-type-badge--episodes {
+.memory-type-badge--episodic {
   color: #c4b5fd;
   background: rgba(167, 139, 250, 0.12);
 }
@@ -1202,7 +1202,7 @@ button {
   background: rgba(245, 158, 11, 0.1);
 }
 
-[data-theme="light"] .memory-type-badge--episodes {
+[data-theme="light"] .memory-type-badge--episodic {
   color: #7c3aed;
 }
 

@@ -10,7 +10,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.postgres import PostgresStore
 
-from chatup.agents.build import build_agent
+from chatup.agents.build import AgentContext, build_agent
 from chatup.agents.memory_runtime import MemoryRuntime, build_memory_runtime, build_store
 from chatup.agents.utils import checkpoint_messages_to_chat
 from chatup.config import Settings
@@ -81,11 +81,41 @@ class AppRuntime:
         self.agent.invoke(
             {"messages": [{"role": "user", "content": user_message}]},
             config=config,
+            context=AgentContext(memory_prompt=self._build_memory_prompt(user_id)),
         )
         snapshot = self.agent.get_state(config)
         messages = (snapshot.values or {}).get("messages") or []
-        self.memory.schedule_background(messages, config)
+        if self.memory is not None:
+            self.memory.schedule_background(messages, config)
         return extract_assistant_reply(messages), messages
+
+    def _build_memory_prompt(self, user_id: str) -> str:
+        """Render the user's stored long-term memories as prompt context."""
+        if self.store is None:
+            return ""
+        grouped = self.list_memories(user_id)
+        sections = [
+            ("User profile", "user_profile"),
+            ("Known facts", "semantic"),
+            ("Past episodes", "episodic"),
+            ("Behaviour rules", "procedural"),
+        ]
+        lines: list[str] = []
+        for label, key in sections:
+            items = grouped.get(key) or []
+            if not items:
+                continue
+            lines.append(f"{label}:")
+            for item in items:
+                value = item.value
+                content = value.get("content", value) if isinstance(value, dict) else value
+                lines.append(f"- {content}")
+        if not lines:
+            return ""
+        return (
+            "Known information about the user from past conversations "
+            "(use it to answer, do not say you lack this info):\n" + "\n".join(lines)
+        )
 
     def stream_chat(self, user_id: str, thread_id: str, user_message: str):
         """Yield SSE-style events for one chat turn: tokens then a final 'done'.
@@ -98,6 +128,7 @@ class AppRuntime:
         for chunk, _meta in self.agent.stream(
             {"messages": [{"role": "user", "content": user_message}]},
             config=config,
+            context=AgentContext(memory_prompt=self._build_memory_prompt(user_id)),
             stream_mode="messages",
         ):
             if isinstance(chunk, AIMessageChunk):
@@ -148,7 +179,7 @@ class AppRuntime:
         if self.store is None or namespace_key is None:
             return []
         items = self.store.search(("users", user_id, namespace_key), limit=limit)
-        return [item.value for item in items]
+        return [item.dict() for item in items]
 
     def schedule_memory_update(
         self, user_id: str, thread_id: str, messages: list[BaseMessage]

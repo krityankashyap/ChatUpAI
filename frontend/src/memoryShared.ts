@@ -1,6 +1,6 @@
 import { MemoryBucket } from "./api";
 
-export type MemoryTab = "semantic" | "episodes" | "profile" | "procedural";
+export type MemoryTab = "semantic" | "episodic" | "profile" | "procedural";
 
 export type MemoryItem = {
   key: string | null;
@@ -10,7 +10,7 @@ export type MemoryItem = {
   updated_at: string | null;
 };
 
-export const MEMORY_TABS: MemoryTab[] = ["semantic", "episodes", "profile", "procedural"];
+export const MEMORY_TABS: MemoryTab[] = ["semantic", "episodic", "profile", "procedural"];
 
 export const TAB_META: Record<
   MemoryTab,
@@ -22,7 +22,7 @@ export const TAB_META: Record<
     emptyTitle: "No semantic memories",
     emptyHint: "Send a few messages with facts to remember — they appear here after processing.",
   },
-  episodes: {
+  episodic: {
     label: "Episodic",
     blurb: "Patterns from successful interactions, recalled in context.",
     emptyTitle: "No episodes yet",
@@ -57,20 +57,26 @@ export function formatRelativeTime(iso: string | null): string | null {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+// Reflection-extracted memories nest the real data under `value.content`
+// (e.g. { kind: "SemanticFact", content: { fact, ... } }). Unwrap it so the
+// UI shows the meaningful fields rather than the { kind, content } wrapper.
+export function memoryContent(value: unknown): unknown {
+  if (isPlainObject(value) && isPlainObject(value.content)) return value.content;
+  return value;
+}
+
+function truncate(t: string): string {
+  const s = t.trim();
+  return s.length > 56 ? `${s.slice(0, 56)}…` : s;
+}
+
 export function memoryTitle(item: MemoryItem, index: number): string {
-  if (item.key && String(item.key).trim()) return String(item.key);
-  const v = item.value;
-  if (typeof v === "string" && v.trim()) {
-    const t = v.trim();
-    return t.length > 56 ? `${t.slice(0, 56)}…` : t;
-  }
-  if (v && typeof v === "object" && !Array.isArray(v)) {
-    for (const k of ["summary", "content", "text", "fact", "description", "name"]) {
-      const raw = (v as Record<string, unknown>)[k];
-      if (typeof raw === "string" && raw.trim()) {
-        const t = raw.trim();
-        return t.length > 56 ? `${t.slice(0, 56)}…` : t;
-      }
+  const v = memoryContent(item.value);
+  if (typeof v === "string" && v.trim()) return truncate(v);
+  if (isPlainObject(v)) {
+    for (const k of ["summary", "fact", "name", "observation", "rules", "text", "description"]) {
+      const raw = v[k];
+      if (typeof raw === "string" && raw.trim()) return truncate(raw);
     }
   }
   return `Memory ${index + 1}`;

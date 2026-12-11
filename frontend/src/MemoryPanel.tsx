@@ -22,7 +22,7 @@ function TabIcon({ tab }: { tab: MemoryTab }) {
           <path d="M8 12h8M12 8v8" strokeLinecap="round" />
         </svg>
       );
-    case "episodes":
+    case "episodic":
       return (
         <svg {...common} stroke="currentColor" strokeWidth="2">
           <path d="M4 6h16M4 12h10M4 18h14" strokeLinecap="round" />

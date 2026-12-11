@@ -11,10 +11,10 @@ def list_all_memory(runtime: AppRuntime, user_id: str) -> dict[str, list[dict]]:
     """
     grouped = runtime.list_memories(user_id)
     return {
-        "semantic": [item.value for item in grouped["semantic"]],
-        "episodic": [item.value for item in grouped["episodic"]],
-        "profile": [item.value for item in grouped["user_profile"]],
-        "procedural": [item.value for item in grouped["procedural"]],
+        "semantic": [item.dict() for item in grouped["semantic"]],
+        "episodic": [item.dict() for item in grouped["episodic"]],
+        "profile": [item.dict() for item in grouped["user_profile"]],
+        "procedural": [item.dict() for item in grouped["procedural"]],
     }
 
 
