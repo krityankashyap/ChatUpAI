@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any
 from contextlib import AbstractContextManager
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    BaseMessage,
+    RemoveMessage,
+    ToolMessage,
+)
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
@@ -14,7 +21,12 @@ from chatup.agents.build import AgentContext, build_agent, build_summarization_m
 from chatup.agents.e2b_tools import kill_sandboxes
 from chatup.agents.execution_decision import decide_execution
 from chatup.agents.memory_runtime import MemoryRuntime, build_memory_runtime, build_store
-from chatup.agents.utils import checkpoint_messages_to_chat, extract_compaction_summary
+from chatup.agents.utils import (
+    _content,
+    checkpoint_messages_to_chat,
+    extract_compaction_summary,
+    is_summarization_message,
+)
 from chatup.config import Settings
 
 
@@ -128,28 +140,95 @@ class AppRuntime:
             "(use it to answer, do not say you lack this info):\n" + "\n".join(lines)
         )
 
-    def stream_chat(self, user_id: str, thread_id: str, user_message: str):
-        """Yield SSE-style events for one chat turn: tokens then a final 'done'.
+    @staticmethod
+    def _args_summary(args: Any) -> str:
+        if args is None:
+            return ""
+        if isinstance(args, str):
+            return args
+        try:
+            return json.dumps(args, ensure_ascii=False)
+        except TypeError:
+            return str(args)
 
-        Streams assistant tokens as they are generated, then persists history,
-        schedules background memory, and emits the complete reply.
+    def stream_chat(self, user_id: str, thread_id: str, user_message: str):
+        """Yield SSE-style events for one chat turn.
+
+        Streams assistant tokens as they are generated and, alongside them,
+        surfaces sandbox tool calls/results and auto-compaction so the UI can
+        show what the agent is doing. Then persists history, schedules
+        background memory, and emits the complete reply.
         """
         config = self.prepare_turn(user_id, thread_id, user_message)
+        yield {"type": "start"}
         status = self._e2b_status_event(config)
         if status is not None:
             yield status
-        yield {"type": "token_start"}
-        for chunk, _meta in self.agent.stream(
+        yield {"type": "status", "message": "Thinking"}
+
+        started_tokens = False
+        prior = (self.agent.get_state(config).values or {}).get("messages") or []
+        message_count = len(prior) + 1
+        # Stream tokens ("messages") and graph state updates ("updates") together:
+        # tokens drive the live reply; updates expose tool calls and compaction.
+        for mode, data in self.agent.stream(
             {"messages": [{"role": "user", "content": user_message}]},
             config=config,
             context=AgentContext(memory_prompt=self._build_memory_prompt(user_id)),
-            stream_mode="messages",
+            stream_mode=["messages", "updates"],
         ):
-            if isinstance(chunk, AIMessageChunk):
-                content = chunk.content
+            if mode == "messages":
+                message = data[0] if isinstance(data, tuple) else data
+                if not isinstance(message, AIMessageChunk):
+                    continue
+                content = message.content
                 text = content if isinstance(content, str) else str(content)
-                if text:
-                    yield {"type": "token", "content": text}
+                if not text:
+                    continue
+                if not started_tokens:
+                    started_tokens = True
+                    yield {"type": "token_start"}
+                yield {"type": "token", "content": text}
+                continue
+
+            if mode != "updates" or not isinstance(data, dict):
+                continue
+            for update in data.values():
+                messages = (update or {}).get("messages") or []
+                if not isinstance(messages, list):
+                    messages = [messages]
+                kept = [m for m in messages if not isinstance(m, RemoveMessage)]
+                # A RemoveMessage paired with a summary message = auto-compaction.
+                if any(isinstance(m, RemoveMessage) for m in messages) and any(
+                    is_summarization_message(m) for m in kept
+                ):
+                    summary = extract_compaction_summary(kept) or ""
+                    yield {
+                        "type": "compaction",
+                        "trigger": "auto",
+                        "messages_before": message_count,
+                        "messages_after": len(kept),
+                        "summary_preview": summary[:240] or None,
+                    }
+                    message_count = len(kept)
+                    continue
+
+                message_count += len(kept)
+                for message in kept:
+                    if isinstance(message, AIMessage):
+                        for call in message.tool_calls or []:
+                            yield {
+                                "type": "tool_call",
+                                "name": call.get("name") or "",
+                                "args_summary": self._args_summary(call.get("args")),
+                            }
+                    elif isinstance(message, ToolMessage):
+                        yield {
+                            "type": "tool_result",
+                            "name": message.name or "",
+                            "preview": _content(message),
+                        }
+
         snapshot = self.agent.get_state(config)
         messages = (snapshot.values or {}).get("messages") or []
         if self.memory is not None:
