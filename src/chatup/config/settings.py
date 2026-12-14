@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,6 +20,11 @@ class Settings(BaseSettings):
     postgres_pool_min_size: int = 1
     postgres_pool_max_size: int = 10
     postgres_pool_open: bool = True
+
+    # LangSmith tracing (optional)
+    langsmith_tracing: bool = False
+    langsmith_api_key: str = ""
+    langsmith_project: str = ""
 
     # Models
     groq_api_key: str = ""
@@ -58,6 +64,32 @@ class Settings(BaseSettings):
         return dict_row
 
 
+def _export_provider_env(settings: Settings) -> None:
+    """Copy provider settings into os.environ before any model client reads them.
+
+    Pydantic loads ``.env`` into ``Settings`` only. LangChain and LangSmith read
+    the process environment (and LangSmith caches those lookups), so mirror the
+    relevant values into ``os.environ`` here.
+    """
+    if settings.groq_api_key:
+        os.environ.setdefault("GROQ_API_KEY", settings.groq_api_key)
+    if settings.langsmith_tracing:
+        os.environ["LANGSMITH_TRACING"] = "true"
+    if settings.langsmith_api_key:
+        os.environ.setdefault("LANGSMITH_API_KEY", settings.langsmith_api_key)
+    if settings.langsmith_project:
+        os.environ.setdefault("LANGSMITH_PROJECT", settings.langsmith_project)
+    try:
+        from langsmith.utils import get_env_var
+
+        get_env_var.cache_clear()
+    except Exception:
+        # LangSmith not installed or no cached env lookups yet — nothing to clear.
+        pass
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    _export_provider_env(settings)
+    return settings
