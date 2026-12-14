@@ -34,7 +34,10 @@ class Settings(BaseSettings):
     # Models
     groq_api_key: str = ""
     chat_model: str = "llama-3.3-70b-versatile"
-    summarization_model: str = "llama-3.1-8b-instant"
+    # Model used to summarize long threads; falls back to memory_model when unset
+    # (see Settings.effective_summarization_model) so it inherits the small/cheap
+    # model the deployment already configures.
+    summarization_model: str = ""
     memory_model: str = "llama-3.1-8b-instant"
 
     background_schedule_interval: int = 5  # seconds before background memory updates run
@@ -44,6 +47,11 @@ class Settings(BaseSettings):
     compaction_trigger_messages: int = 30  # compact once the thread hits this many messages
     compaction_trigger_tokens: int = 50000  # or once estimated tokens reach this
     compaction_keep_messages: int = 20     # recent messages left live after compaction
+
+    @property
+    def effective_summarization_model(self) -> str:
+        """Summarization model, defaulting to memory_model when not set."""
+        return self.summarization_model or self.memory_model
 
     @property
     def database_url(self) -> str:

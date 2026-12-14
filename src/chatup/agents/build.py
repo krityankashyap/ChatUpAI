@@ -59,7 +59,7 @@ def build_summarization_middleware(
         ]
     # Explicit Groq model instance — create_agent/middleware can't infer the
     # provider from a bare model name the way the OpenAI default would.
-    summarizer = ChatGroq(model=settings.summarization_model, api_key=settings.groq_api_key)
+    summarizer = ChatGroq(model=settings.effective_summarization_model, api_key=settings.groq_api_key)
     return SummarizationMiddleware(
         summarizer,
         trigger=trigger,
