@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import dynamic_prompt
+from langchain.agents.middleware import SummarizationMiddleware, dynamic_prompt
 from langchain_groq import ChatGroq
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
@@ -35,6 +35,36 @@ def _inject_memories(request) -> str:
     return _BASE_PROMPT
 
 
+def build_summarization_middleware(
+    settings: Settings,
+    *,
+    manual: bool = False,
+) -> SummarizationMiddleware:
+    """Build the compaction middleware that summarizes long threads.
+
+    Auto mode triggers on the configured message/token thresholds. Manual mode
+    triggers as soon as the thread exceeds ``keep`` messages, so an explicit
+    "compact now" request always has something to collapse. Either way we keep
+    the most recent ``compaction_keep_messages`` messages live after summarizing.
+    """
+    keep = settings.compaction_keep_messages
+    if manual:
+        trigger: tuple | list = ("messages", keep + 1)
+    else:
+        trigger = [
+            ("messages", settings.compaction_trigger_messages),
+            ("tokens", settings.compaction_trigger_tokens),
+        ]
+    # Explicit Groq model instance — create_agent/middleware can't infer the
+    # provider from a bare model name the way the OpenAI default would.
+    summarizer = ChatGroq(model=settings.summarization_model, api_key=settings.groq_api_key)
+    return SummarizationMiddleware(
+        summarizer,
+        trigger=trigger,
+        keep=("messages", keep),
+    )
+
+
 def build_agent(
     settings: Settings,
     checkpointer: PostgresSaver,
@@ -44,6 +74,10 @@ def build_agent(
     # Pass an explicit Groq model instance — create_agent can't infer the
     # provider from a slashed name like "openai/gpt-oss-120b".
     model = ChatGroq(model=settings.chat_model, api_key=settings.groq_api_key)
+    middleware = [_inject_memories]
+    if settings.compaction_auto_enabled:
+        # Auto-compact long threads before the next model turn.
+        middleware.append(build_summarization_middleware(settings))
     return create_agent(
         model,                     # the LLM the agent runs on
         # No inline memory tools — long-term memory is retrieved by the caller
@@ -51,7 +85,7 @@ def build_agent(
         # mismatch on structured `content`). Background extraction is handled by
         # the reflection managers (MemoryRuntime).
         tools=[],
-        middleware=[_inject_memories],
+        middleware=middleware,
         context_schema=AgentContext,
         checkpointer=checkpointer, # persists per-thread state to Postgres
         store=store,               # long-term memory store (cross-thread)

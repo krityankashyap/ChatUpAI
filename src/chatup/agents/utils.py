@@ -26,6 +26,33 @@ def _content(message: BaseMessage) -> str:
     return str(content)
 
 
+_SUMMARY_HEADER = "Here is a summary of the conversation to date:\n\n"
+
+
+def is_summarization_message(message: BaseMessage) -> bool:
+    """True if ``message`` is the compaction summary injected by the middleware.
+
+    ``SummarizationMiddleware`` stores the summary as a ``HumanMessage`` tagged
+    with ``additional_kwargs["lc_source"] == "summarization"``.
+    """
+    if not isinstance(message, HumanMessage):
+        return False
+    kwargs = message.additional_kwargs or {}
+    return kwargs.get("lc_source") == "summarization"
+
+
+def extract_compaction_summary(messages: list[BaseMessage]) -> str | None:
+    """Latest auto-compaction summary stored in checkpointed thread messages."""
+    for message in messages:
+        if not is_summarization_message(message):
+            continue
+        text = _content(message).strip()
+        if text.startswith(_SUMMARY_HEADER):
+            text = text[len(_SUMMARY_HEADER):].strip()
+        return text or None
+    return None
+
+
 def extract_assistant_reply(messages: list[BaseMessage]) -> str:
     """Last non-empty assistant text (skips tool-call-only turns)."""
     for message in reversed(messages):
@@ -42,6 +69,10 @@ def checkpoint_messages_to_chat(messages: list[BaseMessage]) -> list[dict[str, s
     chat_messages: list[dict[str, str]]= []
 
     for message in messages:
+        # Skip the injected compaction summary — it's internal bookkeeping,
+        # not a turn the user or assistant actually said.
+        if is_summarization_message(message):
+            continue
         if isinstance(message, AIMessage):
             role = "assistant"
         else:

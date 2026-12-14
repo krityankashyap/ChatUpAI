@@ -59,6 +59,23 @@ class ChatResponse(BaseModel):
     thread_id: str = Field(..., description="The unique identifier of the thread.")
     
 
+class CompactionSummaryResponse(BaseModel):
+    thread_id: str = Field(..., description="The unique identifier of the thread.")
+    has_compaction: bool = Field(..., description="Whether an auto-compaction summary exists.")
+    summary: str | None = Field(None, description="The latest auto-compaction summary, if any.")
+
+
+class CompactThreadResult(BaseModel):
+    thread_id: str = Field(..., description="The unique identifier of the thread.")
+    compacted: bool = Field(..., description="Whether history was actually compacted.")
+    trigger: str = Field(..., description="What triggered the compaction (e.g. 'manual').")
+    messages_before: int = Field(..., description="Checkpoint message count before compaction.")
+    messages_after: int = Field(..., description="Checkpoint message count after compaction.")
+    summary_preview: str = Field("", description="A short preview of the compaction summary.")
+    summary: str = Field("", description="The full compaction summary.")
+    detail: str = Field("", description="Human-readable status when nothing was compacted.")
+
+
 class MemoryListResponse(BaseModel):
     semantic: list[dict] = Field(..., description="A list of semantic memory entries.")
     episodic: list[dict] = Field(..., description="A list of episodic memory entries.")

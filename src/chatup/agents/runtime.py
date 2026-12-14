@@ -10,9 +10,9 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.postgres import PostgresStore
 
-from chatup.agents.build import AgentContext, build_agent
+from chatup.agents.build import AgentContext, build_agent, build_summarization_middleware
 from chatup.agents.memory_runtime import MemoryRuntime, build_memory_runtime, build_store
-from chatup.agents.utils import checkpoint_messages_to_chat
+from chatup.agents.utils import checkpoint_messages_to_chat, extract_compaction_summary
 from chatup.config import Settings
 
 
@@ -152,6 +152,55 @@ class AppRuntime:
         snapshot = self.agent.get_state(config)
         messages = (snapshot.values or {}).get("messages") or []
         return checkpoint_messages_to_chat(messages)
+
+    def get_compaction_summary(self, user_id: str, thread_id: str) -> str | None:
+        """Return the latest auto-compaction summary for this thread, if any."""
+        config = self._chat_config(user_id, thread_id)
+        snapshot = self.agent.get_state(config)
+        messages = (snapshot.values or {}).get("messages") or []
+        return extract_compaction_summary(messages)
+
+    def compact_thread(self, user_id: str, thread_id: str) -> dict:
+        """Manually compact a thread's history using the summarization middleware.
+
+        Runs the same ``SummarizationMiddleware`` the agent uses automatically,
+        but in manual mode (triggers as soon as there's more than ``keep``
+        messages), then writes the summarized state back to the checkpointer.
+        Returns a result dict matching the ``CompactThreadResult`` schema.
+        """
+        config = self._chat_config(user_id, thread_id)
+        snapshot = self.agent.get_state(config)
+        messages = (snapshot.values or {}).get("messages") or []
+        messages_before = len(messages)
+
+        middleware = build_summarization_middleware(self.settings, manual=True)
+        # before_model only reads state["messages"]; runtime is unused here.
+        update = middleware.before_model({"messages": messages}, runtime=None)
+        if update is None:
+            return {
+                "thread_id": thread_id,
+                "compacted": False,
+                "trigger": "manual",
+                "messages_before": messages_before,
+                "messages_after": messages_before,
+                "summary_preview": "",
+                "summary": "",
+                "detail": "Nothing to compact yet.",
+            }
+
+        self.agent.update_state(config, update)
+        after = (self.agent.get_state(config).values or {}).get("messages") or []
+        summary = extract_compaction_summary(after) or ""
+        return {
+            "thread_id": thread_id,
+            "compacted": True,
+            "trigger": "manual",
+            "messages_before": messages_before,
+            "messages_after": len(after),
+            "summary_preview": summary[:240],
+            "summary": summary,
+            "detail": "",
+        }
 
     def list_memories(self, user_id: str, limit: int = 100) -> dict[str, list]:
         """Return this user's long-term memories grouped by type.

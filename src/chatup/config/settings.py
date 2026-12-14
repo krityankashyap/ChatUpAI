@@ -23,9 +23,16 @@ class Settings(BaseSettings):
     # Models
     groq_api_key: str = ""
     chat_model: str = "llama-3.3-70b-versatile"
+    summarization_model: str = "llama-3.1-8b-instant"
     memory_model: str = "llama-3.1-8b-instant"
 
     background_schedule_interval: int = 5  # seconds before background memory updates run
+
+    # Context compaction — summarize long threads to stay within the model window.
+    compaction_auto_enabled: bool = True   # auto-compact before the next model turn
+    compaction_trigger_messages: int = 30  # compact once the thread hits this many messages
+    compaction_trigger_tokens: int = 50000  # or once estimated tokens reach this
+    compaction_keep_messages: int = 20     # recent messages left live after compaction
 
     @property
     def database_url(self) -> str:

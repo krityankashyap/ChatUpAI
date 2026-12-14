@@ -6,6 +6,8 @@ from chatup.schema.api import (
   ThreadResponse,
   ChatRequest,
   ChatResponse,
+  CompactionSummaryResponse,
+  CompactThreadResult,
   MemoryListResponse
 )
 
@@ -17,5 +19,7 @@ __all__ = [
     "ThreadResponse",
     "ChatRequest",
     "ChatResponse",
+    "CompactionSummaryResponse",
+    "CompactThreadResult",
     "MemoryListResponse"
 ]
