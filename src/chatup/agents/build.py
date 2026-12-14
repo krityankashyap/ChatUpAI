@@ -9,6 +9,8 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.postgres import PostgresStore
 
+from chatup.agents.e2b_tools import build_e2b_tools
+from chatup.agents.execution_decision import ExecutionRouteMiddleware
 from chatup.config import Settings
 
 _BASE_PROMPT = "You are ChatUp, a helpful assistant with long-term memory."
@@ -69,22 +71,29 @@ def build_agent(
     settings: Settings,
     checkpointer: PostgresSaver,
     store: PostgresStore | None = None,
+    sandbox_ids: dict[str, str] | None = None,
 ) -> CompiledStateGraph:
     """Build a LangGraph agent whose state is persisted in Postgres."""
     # Pass an explicit Groq model instance — create_agent can't infer the
     # provider from a slashed name like "openai/gpt-oss-120b".
     model = ChatGroq(model=settings.chat_model, api_key=settings.groq_api_key)
+    # No inline memory tools — long-term memory is retrieved by the caller and
+    # injected via the dynamic prompt (avoids the Groq tool-call schema mismatch
+    # on structured `content`). Background extraction is handled by the
+    # reflection managers (MemoryRuntime).
+    tools: list = []
     middleware = [_inject_memories]
+    if settings.e2b_api_key:
+        # Sandbox code-execution tools, exposed to the model only on turns the
+        # execution router decides need code (ExecutionRouteMiddleware).
+        tools.extend(build_e2b_tools(settings, sandbox_ids if sandbox_ids is not None else {}))
+        middleware.append(ExecutionRouteMiddleware())
     if settings.compaction_auto_enabled:
         # Auto-compact long threads before the next model turn.
         middleware.append(build_summarization_middleware(settings))
     return create_agent(
         model,                     # the LLM the agent runs on
-        # No inline memory tools — long-term memory is retrieved by the caller
-        # and injected via the dynamic prompt (avoids the Groq tool-call schema
-        # mismatch on structured `content`). Background extraction is handled by
-        # the reflection managers (MemoryRuntime).
-        tools=[],
+        tools=tools,
         middleware=middleware,
         context_schema=AgentContext,
         checkpointer=checkpointer, # persists per-thread state to Postgres

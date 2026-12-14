@@ -12,6 +12,7 @@ from langgraph.store.postgres import PostgresStore
 
 from chatup.agents.build import AgentContext, build_agent, build_summarization_middleware
 from chatup.agents.e2b_tools import kill_sandboxes
+from chatup.agents.execution_decision import decide_execution
 from chatup.agents.memory_runtime import MemoryRuntime, build_memory_runtime, build_store
 from chatup.agents.utils import checkpoint_messages_to_chat, extract_compaction_summary
 from chatup.config import Settings
@@ -59,7 +60,10 @@ class AppRuntime:
         checkpointer = checkpointer_cm.__enter__()
         checkpointer.setup()
         store = build_store(settings)  # long-term memory store (cross-thread)
-        agent = build_agent(settings, checkpointer, store)
+        # Shared thread->sandbox id map: the sandbox tools populate it and the
+        # runtime kills those sandboxes on shutdown.
+        sandbox_ids: dict[str, str] = {}
+        agent = build_agent(settings, checkpointer, store, sandbox_ids)
         memory = build_memory_runtime(settings)  # background memory managers
         return cls(
             settings=settings,
@@ -67,6 +71,7 @@ class AppRuntime:
             agent=agent,
             store=store,
             memory=memory,
+            sandbox_ids=sandbox_ids,
             _checkpointer_cm=checkpointer_cm,
         )
 
@@ -83,7 +88,7 @@ class AppRuntime:
             self.store._cm = None  # type: ignore[attr-defined]
 
     def chat(self, user_id: str, thread_id: str, user_message: str) -> tuple[str, list[BaseMessage]]:
-        config = self._chat_config(user_id, thread_id)
+        config = self.prepare_turn(user_id, thread_id, user_message)
         self.agent.invoke(
             {"messages": [{"role": "user", "content": user_message}]},
             config=config,
@@ -129,7 +134,10 @@ class AppRuntime:
         Streams assistant tokens as they are generated, then persists history,
         schedules background memory, and emits the complete reply.
         """
-        config = self._chat_config(user_id, thread_id)
+        config = self.prepare_turn(user_id, thread_id, user_message)
+        status = self._e2b_status_event(config)
+        if status is not None:
+            yield status
         yield {"type": "token_start"}
         for chunk, _meta in self.agent.stream(
             {"messages": [{"role": "user", "content": user_message}]},
@@ -244,6 +252,34 @@ class AppRuntime:
             return
         config = self._chat_config(user_id, thread_id)
         self.memory.schedule_background(messages, config)
+
+    def prepare_turn(self, user_id: str, thread_id: str, user_message: str) -> RunnableConfig:
+        """Build the run config, adding an execution-routing decision when E2B is on.
+
+        With sandboxes enabled, classify whether this turn should run code (and in
+        which language) and stash the choice in the config so
+        ``ExecutionRouteMiddleware`` can expose or hide the sandbox tools.
+        """
+        config = self._chat_config(user_id, thread_id)
+        if not self.settings.e2b_api_key:
+            return config
+        prior = (self.agent.get_state(config).values or {}).get("messages") or []
+        decision = decide_execution(self.settings, prior, user_message)
+        config["configurable"]["execution_decision"] = decision.choice
+        config["configurable"]["source_language"] = decision.source_language
+        return config
+
+    @staticmethod
+    def _e2b_status_event(config: RunnableConfig) -> dict | None:
+        """Build a stream status event describing the sandbox routing decision."""
+        configurable = config.get("configurable") or {}
+        decision = configurable.get("execution_decision")
+        if decision == "execute":
+            language = configurable.get("source_language") or "code"
+            return {"type": "e2b_status", "enabled": True, "message": f"Sandbox execution ({language})"}
+        if decision == "answer":
+            return {"type": "e2b_status", "enabled": False, "message": "No sandbox"}
+        return None
 
     def _chat_config(self, user_id: str, thread_id: str) -> RunnableConfig:
         return {
