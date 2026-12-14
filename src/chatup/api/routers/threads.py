@@ -2,9 +2,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
-from chatup.api.deps import PoolDependency, UserIdDependency
+from chatup.api.deps import PoolDependency, RuntimeDependency, UserIdDependency
 from chatup.schema.api import ThreadCreate, ThreadResponse, ThreadUpdate
-from chatup.services.threads import create_thread, list_user_threads, rename_thread
+from chatup.services.threads import (
+    create_thread,
+    delete_thread,
+    list_user_threads,
+    rename_thread,
+)
 
 router = APIRouter(prefix="/api/threads", tags=["threads"])
 
@@ -61,3 +66,17 @@ def update_thread(
         created_at=thread["created_at"],
         updated_at=thread["updated_at"],
     )
+
+
+@router.delete("/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_thread(
+    thread_id: str,
+    user_id: UserIdDependency,
+    pool: PoolDependency,
+    runtime: RuntimeDependency,
+) -> None:
+    deleted = delete_thread(pool, runtime, user_id, thread_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found."
+        )

@@ -90,3 +90,17 @@ def touch_thread(pool: ConnectionPool, thread_id: str) -> None:
             (thread_id,),
         )
 
+
+def delete_thread(pool: ConnectionPool, user_id: str, thread_id: str) -> bool:
+    """Delete a thread the user owns. Returns True if a row was removed."""
+    with pool.connection() as conn:
+        row = conn.execute(
+            """
+            DELETE FROM chatup_threads
+            WHERE thread_id = %s AND user_id = %s
+            RETURNING thread_id
+            """,
+            (thread_id, user_id),
+        ).fetchone()
+    return row is not None
+

@@ -4,6 +4,7 @@ import uuid
 
 from psycopg_pool import ConnectionPool
 
+from chatup.repositories import delete_thread as delete_thread_repo
 from chatup.repositories import ensure_thread
 from chatup.repositories import ensure_user
 from chatup.repositories import list_threads as list_threads_repo
@@ -36,3 +37,19 @@ def rename_thread(
 ) -> dict | None:
     """Rename a thread the user owns. Returns None if no such thread exists."""
     return update_thread_title(pool, user_id, thread_id, title)
+
+
+def delete_thread(pool: ConnectionPool, runtime, user_id: str, thread_id: str) -> bool:
+    """Delete a user's thread and its persisted chat history.
+
+    Returns True if the thread existed and was removed, False otherwise.
+    """
+    deleted = delete_thread_repo(pool, user_id, thread_id)
+    if deleted:
+        # Also drop the thread's checkpointer state (chat history).
+        try:
+            runtime.checkpointer.delete_thread(thread_id)
+        except Exception:
+            # History cleanup is best-effort; the thread row is already gone.
+            pass
+    return deleted
