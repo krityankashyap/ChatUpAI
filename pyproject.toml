@@ -17,6 +17,7 @@ dependencies = [
     "langchain>=1.5.2",
     "langgraph>=1.2.25",
     "langmem>=0.0.30",
+    "e2b-code-interpreter>=2.11.14",
 ]
 
 [project.scripts]

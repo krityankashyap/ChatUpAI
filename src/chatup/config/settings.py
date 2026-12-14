@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     langsmith_api_key: str = ""
     langsmith_project: str = ""
 
+    # E2B sandboxes (optional) — enabled only when e2b_api_key is set.
+    e2b_api_key: str = ""
+    e2b_sandbox_timeout_seconds: int = 600   # idle per-thread sandbox lifetime
+    e2b_execution_timeout_seconds: int = 60  # timeout for one run_code / shell command
+
     # Models
     groq_api_key: str = ""
     chat_model: str = "llama-3.3-70b-versatile"
@@ -73,6 +78,8 @@ def _export_provider_env(settings: Settings) -> None:
     """
     if settings.groq_api_key:
         os.environ.setdefault("GROQ_API_KEY", settings.groq_api_key)
+    if settings.e2b_api_key:
+        os.environ.setdefault("E2B_API_KEY", settings.e2b_api_key)
     if settings.langsmith_tracing:
         os.environ["LANGSMITH_TRACING"] = "true"
     if settings.langsmith_api_key:
